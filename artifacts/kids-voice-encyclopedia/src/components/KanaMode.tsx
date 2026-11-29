@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ChevronLeft, Mic } from 'lucide-react';
 import type { Keepsake } from '../lib/keepsakeRepository';
+import BlobImage from './BlobImage';
 import {
   ALL_DAKUTEN, ALL_KANA, ALL_YOON, DAKUTEN_ROWS, KANA_N, KANA_ROWS, NON_INITIAL_KANA, YOON_ROWS,
   displayKana, groupItemsByKana,
@@ -206,7 +207,7 @@ export default function KanaMode({ items, childMode, playing, playingItemId, onP
             {popupItem ? (
               <>
                 {popupItem.photo && (
-                  <img className="kana-popup-photo" src={popupItem.photo} alt={`${popupItem.itemName}の写真`} />
+                  <BlobImage className="kana-popup-photo" src={popupItem.photo} blob={popupItem.photoBlob} alt={`${popupItem.itemName}の写真`} />
                 )}
                 <p className="kana-popup-name">
                   {popupItem.itemName}

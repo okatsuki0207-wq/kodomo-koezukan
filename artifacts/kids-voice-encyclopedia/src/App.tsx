@@ -21,6 +21,7 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
+import BlobImage from './components/BlobImage';
 import PhotoEditor from './components/PhotoEditor';
 import CategoryBar from './components/CategoryBar';
 import CategoryDialog from './components/CategoryDialog';
@@ -945,7 +946,7 @@ function App() {
                         data-testid={`button-play-card-${item.id}`}
                       >
                         {item.photo
-                          ? <img className="sticker-photo" src={item.photo} alt={`${item.itemName}の写真`} data-testid={`img-sticker-${item.id}`} />
+                          ? <BlobImage className="sticker-photo" src={item.photo} blob={item.photoBlob} alt={`${item.itemName}の写真`} testId={`img-sticker-${item.id}`} />
                           : <ImageIcon size={40} aria-hidden="true" />}
                         {playing && playingItemId === item.id && <span className="voice-notes" aria-hidden="true"><span>♪</span><span>♫</span><span>♪</span></span>}
                       </button>
@@ -1147,12 +1148,12 @@ function App() {
                 title={`${detail.itemName}の声をきく`}
                 data-testid="button-play-detail-photo"
               >
-                <img className="detail-image" src={detail.photo} alt="" aria-hidden="true" />
+                <BlobImage className="detail-image" src={detail.photo} blob={detail.photoBlob} alt="" ariaHidden />
                 <span className="detail-photo-play-indicator" aria-hidden="true">
                   {playing && playingItemId === detail.id ? <Pause size={22} /> : <Play size={22} />}
                 </span>
               </button>
-            ) : <img className="detail-image" src={detail.photo} alt={`${detail.itemName}の写真`} /> : <div className="detail-image-placeholder"><ImageIcon size={54} /></div>}
+            ) : <BlobImage className="detail-image" src={detail.photo} blob={detail.photoBlob} alt={`${detail.itemName}の写真`} /> : <div className="detail-image-placeholder"><ImageIcon size={54} /></div>}
             <div className="detail-meta">
               <div><h2 className="detail-name">{detail.itemName}</h2><p className="detail-date" data-testid="text-detail-created-at">キロクした日時：{formatStamp(detail.createdAt)}</p><p className="detail-date" data-testid="text-detail-category">カテゴリ: {categoryName(detail.categoryId) ?? (detail.categoryId ? '読み込み中のカテゴリ' : '未分類')}</p>{detail.memo?.trim() && <p className="detail-memo" data-testid="text-detail-memo"><Pencil size={14} aria-hidden="true" />{detail.memo}</p>}{childMode === 'normal' && <div className="detail-category"><CategorySelect id="detail-category" categories={categories} value={detail.categoryId ?? null} onChange={(id) => void changeDetailCategory(id)} disabled={busy || catBusy} testId="select-detail-category" /></div>}{getVoices(detail).length === 0 && <p className="detail-date">このキロクには、まだ声がありません</p>}</div>
               <div className={`detail-actions${childMode === 'normal' ? '' : ' detail-actions-child'}`}>

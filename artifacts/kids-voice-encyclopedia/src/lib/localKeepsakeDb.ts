@@ -150,6 +150,23 @@ async function asBlob(source: string | Blob, expected: 'image' | 'audio') {
   }
   return blob;
 }
+// Re-materialize a Blob through its bytes so the object written to
+// IndexedDB owns a fresh copy of the data. iOS Safari backs IDB Blobs with
+// files, and writing back the very Blob object that was just read from the
+// store can leave the record's media unreadable for the rest of the
+// session (the photo shows as a broken image until the app is reopened,
+// while the stored bytes themselves survive). Copying the bytes into a
+// new Blob before every put removes that aliasing.
+async function materializeBlob(blob: Blob): Promise<Blob> {
+  return new Blob([await blob.arrayBuffer()], { type: blob.type });
+}
+async function materializeRecord(record: StoredKeepsake): Promise<StoredKeepsake> {
+  return {
+    ...record,
+    photoBlob: await materializeBlob(record.photoBlob),
+    voices: await Promise.all(record.voices.map(async (voice) => ({ ...voice, blob: await materializeBlob(voice.blob) }))),
+  };
+}
 export async function getMeta<T>(key: string): Promise<T | undefined> {
   return request('meta', 'readonly', (store) => store.get(key));
 }
@@ -258,7 +275,8 @@ export async function save(item: Keepsake) {
     categoryId: item.categoryId, memo: item.memo ?? '', archived: item.archived, archivedAt: item.archivedAt,
     voices: storedVoices,
   };
-  await request('cards', 'readwrite', (store) => store.put(record));
+  const stored = await materializeRecord(record);
+  await request('cards', 'readwrite', (store) => store.put(stored));
   await publish();
 }
 export async function edit(base: Keepsake, changes: { itemName?: string; categoryId?: string | null; memo?: string; photo?: string; voices?: Array<{id:string;source:string}> }) {
@@ -279,9 +297,10 @@ export async function edit(base: Keepsake, changes: { itemName?: string; categor
     ...(changes.photo !== undefined ? { photoBlob: await asBlob(changes.photo, 'image') } : {}),
     voices,
   };
-  await request('cards', 'readwrite', (store) => store.put(next));
+  const stored = await materializeRecord(next);
+  await request('cards', 'readwrite', (store) => store.put(stored));
   await publish();
-  return present(next);
+  return present(stored);
 }
 export async function remove(item: Keepsake) {
   await request('cards', 'readwrite', (store) => store.delete(item.id));
@@ -291,7 +310,8 @@ export async function patchCard(id: string, patch: Partial<Keepsake>) {
   const current = (await allStored()).find((item) => item.id === id);
   if (!current) throw new Error('このキロクが見つかりません。');
   const next = { ...current, ...patch };
-  await request('cards', 'readwrite', (store) => store.put(next));
+  const stored = await materializeRecord(next as StoredKeepsake);
+  await request('cards', 'readwrite', (store) => store.put(stored));
   await publish();
 }
 export async function listCategories() {
