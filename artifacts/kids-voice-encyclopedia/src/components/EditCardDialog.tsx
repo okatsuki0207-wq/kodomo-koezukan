@@ -258,7 +258,12 @@ export default function EditCardDialog({ item, categories, mode = 'normal', onSa
           </>}
           <div className="form-block">
             <span className="field-label"><Mic size={14} /> 声（{slots.length}/{MAX_VOICES}）</span>
-            {(rec.starting || rec.recording) && <RecordingGuide phase={rec.recording ? 'recording' : rec.guiding || rec.starting ? 'guide' : 'idle'} />}
+            {(rec.starting || rec.recording) && (
+              <>
+                {previewPhoto && <img className="em-guide-photo" src={previewPhoto} alt="このカードの写真" data-testid="img-guide-photo" />}
+                <RecordingGuide phase={rec.recording ? 'recording' : rec.guiding || rec.starting ? 'guide' : 'idle'} />
+              </>
+            )}
             {voiceOnly && <p className="field-hint">保存ずみの声はそのまま残ります。新しい声だけを録音します。</p>}
             {slots.length === 0 && <p className="field-hint">まだ声がありません。マイクで録音して追加できます。</p>}
             <ul className="em-voices">

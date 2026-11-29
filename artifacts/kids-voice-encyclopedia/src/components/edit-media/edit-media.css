@@ -18,3 +18,7 @@
 .em-note { font-size: 12px; color: #63795e; margin: 0 0 8px; }
 .em-voice .record-actions { flex-wrap: wrap; }
 @media (prefers-reduced-motion: reduce) { .em-meter-bar i { transition: none; } }
+
+/* 録音ガイド中（これはなーに？再生〜録音中）にカード写真を大きく見せ、子どもが答えやすくする */
+@keyframes em-guide-photo-pop { from { opacity: 0; transform: scale(.86); } to { opacity: 1; transform: scale(1); } }
+.em-guide-photo { display: block; margin: 2px auto 10px; max-width: min(74vw, 300px); max-height: 34vh; object-fit: contain; border-radius: 14px; animation: em-guide-photo-pop .25s ease; }

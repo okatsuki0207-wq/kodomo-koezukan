@@ -102,13 +102,15 @@ async function requestOnce<T>(storeName: string, mode: IDBTransactionMode, run: 
 }
 
 // Media URLs are generation-scoped per card. Rewriting a card bumps its
-// generation so present() hands out fresh URLs, while URLs from older
-// generations are revoked only after a delay. Revoking a URL the moment a
-// card is saved can strand a mounted <img> on a dead URL — on iOS Safari the
-// photo then stays blank until the app is reopened, even though the stored
-// data is intact.
+// generation so present() hands out fresh URLs for the updated content.
+// URLs from older generations are deliberately NOT revoked during the
+// session: views and snapshots (detail dialog, kana popup, mounted <img>
+// elements) can keep referencing an older generation's URL indefinitely,
+// and revoking it — immediately or after a delay — strands that view on a
+// dead URL. On iOS Safari the photo then stays blank until the app is
+// reopened, even though the stored data is intact. Session memory grows
+// slightly with each edit and is released when the app is closed.
 const GENERATIONS = new Map<string, number>();
-const REVOKE_DELAY_MS = 30_000;
 
 function generationOf(id: string) {
   return GENERATIONS.get(id) ?? 0;
@@ -122,21 +124,7 @@ function objectUrl(id: string, part: string, blob: Blob) {
   return created;
 }
 function advanceMediaGeneration(id: string) {
-  const next = generationOf(id) + 1;
-  GENERATIONS.set(id, next);
-  const stale: Array<readonly [string, string]> = [];
-  for (const [key, url] of URLS) {
-    if (key.startsWith(`${id}:`) && !key.endsWith(`@${next}`)) stale.push([key, url] as const);
-  }
-  if (!stale.length) return;
-  setTimeout(() => {
-    for (const [key, url] of stale) {
-      if (URLS.get(key) === url) {
-        URL.revokeObjectURL(url);
-        URLS.delete(key);
-      }
-    }
-  }, REVOKE_DELAY_MS);
+  GENERATIONS.set(id, generationOf(id) + 1);
 }
 function present(value: StoredKeepsake): Keepsake {
   const voices = value.voices.map((voice) => ({

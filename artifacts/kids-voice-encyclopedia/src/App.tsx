@@ -535,6 +535,23 @@ function App() {
     setConfirmArchive(false);
   };
 
+  // 詳細を開いたまま横スワイプで前後のカードへ移動する（図鑑の並び順どおり）。
+  const detailTouchX = useRef<number | null>(null);
+  const detailSwipeAt = useRef(0);
+  const navigateDetail = (delta: -1 | 1) => {
+    if (!detail || mutationLock.current) return;
+    const index = visibleItems.findIndex((item) => item.id === detail.id);
+    if (index < 0) return;
+    const next = visibleItems[index + delta];
+    if (!next) return;
+    stopPlayback();
+    setError('');
+    setRecordPromptId(null);
+    setConfirmDelete(false);
+    setConfirmArchive(false);
+    setDetail(next);
+  };
+
   const playKeepsake = (item: Keepsake) => {
     const voices = getVoices(item);
     if (!voices.length) {
@@ -1093,7 +1110,27 @@ function App() {
       )}
 
       {detail && !editOpen && (
-        <div className="overlay" role="presentation" onMouseDown={(event) => { if (!busy && event.target === event.currentTarget) closeDetail(); }}>
+        <div className="overlay" role="presentation" onMouseDown={(event) => { if (!busy && event.target === event.currentTarget) closeDetail(); }}
+          onTouchStart={(event) => { detailTouchX.current = event.touches[0]?.clientX ?? null; }}
+          onTouchEnd={(event) => {
+            const startX = detailTouchX.current;
+            detailTouchX.current = null;
+            if (startX === null || busy) return;
+            const endX = event.changedTouches[0]?.clientX;
+            if (endX === undefined) return;
+            const dx = endX - startX;
+            if (Math.abs(dx) < 56) return;
+            detailSwipeAt.current = Date.now();
+            navigateDetail(dx < 0 ? 1 : -1);
+          }}
+          onClickCapture={(event) => {
+            // スワイプ直後のクリック（写真ボタンの再生など）を飲み込む。
+            if (Date.now() - detailSwipeAt.current < 400) {
+              event.stopPropagation();
+              event.preventDefault();
+              detailSwipeAt.current = 0;
+            }
+          }}>
           <DetailDialogShell label={`${detail.itemName}のキロク`} returnSelector={`[data-testid="button-detail-${detail.id}"]`} onClose={closeDetail}>
             <button type="button" className="icon-button" disabled={busy} style={{ position: 'absolute', zIndex: 2, right: 25, top: 25 }} onClick={closeDetail} aria-label="閉じる" data-testid="button-close-detail"><X size={19} /></button>
             {detail.photo ? getVoices(detail).length ? (
