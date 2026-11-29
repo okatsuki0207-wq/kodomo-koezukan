@@ -51,6 +51,12 @@ export default function EditCardDialog({ item, categories, mode = 'normal', onSa
   const [slots, setSlots] = useState<Slot[]>(() =>
     getVoices(base).map((v) => ({ key: v.id, id: v.id, url: v.url, path: v.path, blob: (v as typeof v & { blob?: Blob }).blob, fresh: false, replaced: false })));
   const [removedIds, setRemovedIds] = useState<string[]>([]);
+  const [confirmDeleteKey, setConfirmDeleteKey] = useState<string | null>(null);
+  const [recPopupKey, setRecPopupKey] = useState<string | null>(null);
+  const [confirmTakeKey, setConfirmTakeKey] = useState<string | null>(null);
+  const [selectedKey, setSelectedKey] = useState<string | null>(null);
+  const recPopupKeyRef = useRef<string | null>(null);
+  recPopupKeyRef.current = recPopupKey;
   const [target, setTarget] = useState<string | null>(null); // 録音/処理中のスロット
   const [processing, setProcessing] = useState(false);
   const [playingKey, setPlayingKey] = useState<string | null>(null);
@@ -102,8 +108,11 @@ export default function EditCardDialog({ item, categories, mode = 'normal', onSa
       const trimmed = await autoTrimVoiceEdges(blob);
       if (!alive.current || session !== sessionRef.current) return;
       applyAudio(key, trimmed);
+      // 録音ポップアップで録った声は、その場で聞いて確認する段階へ進む
+      if (recPopupKeyRef.current === key) setConfirmTakeKey(key);
     } catch (caught) {
       if (!alive.current || session !== sessionRef.current) return;
+      if (recPopupKeyRef.current === key) setRecPopupKey(null);
       setVoiceError(`音声を処理できませんでした。${caught instanceof Error ? caught.message : '別の音声でお試しください。'}`);
       // 追加スロットで未確定のものは空のまま残さない
       setSlots((list) => list.filter((s) => !(s.fresh && !s.replaced && s.key === key)));
@@ -189,7 +198,40 @@ export default function EditCardDialog({ item, categories, mode = 'normal', onSa
     return key;
   };
 
-  const addByRecording = () => { const key = addSlot(); if (key) void record(key); };
+  const openRecordPopup = (key: string) => { setRecPopupKey(key); setConfirmTakeKey(null); void record(key); };
+  const addByRecording = () => { const key = addSlot(); if (key) openRecordPopup(key); };
+
+  // 録音ポップアップで録った声は、終わったら自動で再生して確認する
+  const togglePlayRef = useRef(togglePlay);
+  togglePlayRef.current = togglePlay;
+  const autoPlayedRef = useRef('');
+  useEffect(() => {
+    if (!confirmTakeKey) { autoPlayedRef.current = ''; return; }
+    const slot = slots.find((s) => s.key === confirmTakeKey);
+    if (slot?.url && autoPlayedRef.current !== `${slot.key}:${slot.url}`) {
+      autoPlayedRef.current = `${slot.key}:${slot.url}`;
+      togglePlayRef.current(slot);
+    }
+  }, [confirmTakeKey, slots]);
+
+  const keepTake = () => { stopPlayback(); setSelectedKey(confirmTakeKey); setConfirmTakeKey(null); setRecPopupKey(null); };
+
+  const redoTake = () => {
+    const key = confirmTakeKey;
+    if (!key) return;
+    stopPlayback();
+    setSlots((list) => list.map((s) => {
+      if (s.key !== key) return s;
+      if (s.fresh) return { ...s, url: '', blob: undefined, replaced: false };
+      const original = getVoices(base).find((v) => v.id === s.id);
+      return original ? { ...s, url: original.url, path: original.path, blob: (original as typeof original & { blob?: Blob }).blob, replaced: false } : s;
+    }));
+    setConfirmTakeKey(null);
+    void record(key);
+  };
+
+  // マイク許可が出なかった等で録音が始まらなかったらポップアップを閉じる
+  useEffect(() => { if (rec.error && recPopupKey) { setRecPopupKey(null); setConfirmTakeKey(null); } }, [rec.error, recPopupKey]);
 
   // 声を1件だけ消す。保存ずみの声は保存時にデータからも消し、追加した
   // だけの声はこの画面から取り除くだけでよい。
@@ -203,6 +245,7 @@ export default function EditCardDialog({ item, categories, mode = 'normal', onSa
   const cancelRecording = () => {
     const key = target;
     rec.cancel(); setProcessing(false); setTarget(null);
+    setRecPopupKey(null); setConfirmTakeKey(null);
     if (key) setSlots((l) => l.filter((s) => !(s.key === key && s.fresh && !s.replaced)));
   };
 
@@ -237,6 +280,10 @@ export default function EditCardDialog({ item, categories, mode = 'normal', onSa
   const previewPhoto = photo ?? base.photo;
   const canAdd = slots.length < MAX_VOICES && !mediaLocked;
   const micOk = canRecord();
+  const visibleSlots = slots.filter((slot) => (!voiceOnly || slot.fresh));
+  const selectedSlot = visibleSlots.find((slot) => slot.key === selectedKey) ?? null;
+  const selectedIndex = selectedSlot ? visibleSlots.indexOf(selectedSlot) : -1;
+  const confirmDeleteSlot = slots.find((slot) => slot.key === confirmDeleteKey) ?? null;
 
   return (
     <>
@@ -269,64 +316,41 @@ export default function EditCardDialog({ item, categories, mode = 'normal', onSa
           </>}
           <div className="form-block">
             <span className="field-label"><Mic size={14} /> 声（{slots.length}/{MAX_VOICES}）</span>
-            {(rec.starting || rec.recording) && (
-              <>
-                {previewPhoto && <img className="em-guide-photo" src={previewPhoto} alt="このカードの写真" data-testid="img-guide-photo" />}
-                <RecordingGuide phase={rec.recording ? 'recording' : rec.guiding || rec.starting ? 'guide' : 'idle'} />
-              </>
-            )}
             {voiceOnly && <p className="field-hint">保存ずみの声はそのまま残ります。新しい声だけを録音します。</p>}
-            {slots.length === 0 && <p className="field-hint">まだ声がありません。マイクで録音して追加できます。</p>}
-            <ul className="em-voices">
-              {slots.filter((slot) => !voiceOnly || slot.fresh).map((slot, index) => {
-                const mine = target === slot.key;
-                const isRec = mine && rec.recording;
-                const isBusy = mine && (rec.starting || processing);
-                return (
-                  <li key={slot.key} className={`em-voice${slot.fresh ? ' is-new' : ''}${slot.replaced ? ' is-changed' : ''}`} data-testid={`row-voice-${index}`}>
-                    <div className="em-voice-head">
-                      <strong>{slot.fresh ? `追加の声 ${index + 1}` : `声 ${index + 1}`}</strong>
-                      <span className="em-tag">{slot.fresh ? (slot.replaced ? '新しい声' : '準備中') : slot.replaced ? '差し替え予定' : '保存ずみ'}</span>
-                    </div>
-                    {isRec && (
-                      <div className="em-meter" data-testid="status-recording">
-                        <span className="em-meter-bar"><i style={{ transform: `scaleX(${Math.max(0.04, rec.level)})` }} /></span>
-                        <span aria-live="off">録音中 {fmt(rec.seconds)} / {fmt(MAX_RECORD_SECONDS)}</span>
-                      </div>
-                    )}
-                    {isBusy && <p className="em-note" role="status">{rec.guiding ? 'これはなーに？ ガイドボイス再生中' : '音声を準備しています…'}</p>}
-                    <div className="record-actions">
-                      {slot.url && !mine && (
-                        <button type="button" className="record-button" disabled={mediaLocked} onClick={() => { setTrimKey(null); togglePlay(slot); }} aria-label={`声${index + 1}を${playingKey === slot.key ? '止める' : '聞く'}`} data-testid={`button-play-voice-${index}`}>
-                          {playingKey === slot.key ? <Pause size={14} /> : <Play size={14} />} {playingKey === slot.key ? '止める' : '聞く'}
-                        </button>
-                      )}
-                      {isRec ? (
-                        <>
-                          <button type="button" className="record-button danger" onClick={rec.stop} data-testid="button-stop-edit-recording"><Square size={13} /> 録音をとめる</button>
-                          <button type="button" className="record-button" onClick={cancelRecording} data-testid="button-redo-recording"><RotateCcw size={14} /> やりなおす</button>
-                        </>
-                      ) : (
-                        <>
-                          {(!voiceOnly || slot.fresh) && <button type="button" className="record-button" disabled={mediaLocked || !micOk} onClick={() => void record(slot.key)} data-testid={`button-record-voice-${index}`}><Mic size={14} /> {slot.url ? '録りなおす' : '録音'}</button>}
-                        </>
-                      )}
-                      {!voiceOnly && slot.url && !mine && <button type="button" className="record-button" disabled={mediaLocked} onClick={() => { stopPlayback(); setTrimKey(slot.key); }} data-testid={`button-trim-voice-${index}`}>波形でカット</button>}
-                      {!mine && <button type="button" className="record-button danger" disabled={mediaLocked} onClick={() => removeSlot(slot)} aria-label={`声${index + 1}を消す`} data-testid={`button-delete-voice-${index}`}><Trash2 size={14} /> 消す</button>}
-                      {isBusy && rec.starting && <button type="button" className="record-button" onClick={cancelRecording}>やめる</button>}
-                    </div>
-                    <p className="field-hint">※録音した声は、後から図鑑カード長押しで編集できます</p>
-                    {!voiceOnly && trimKey === slot.key && slot.url && !working && <VoiceTrimEditor source={slot.blob ?? slot.url} refreshSource={!slot.blob && slot.path ? () => refreshVoiceDownloadUrl(slot.path!) : undefined} disabled={busy} onClose={() => setTrimKey(null)} onPendingChange={setTrimPending} onBeforePreview={stopPlayback} onApply={(blob) => { stopPlayback(); applyAudio(slot.key, blob); }} />}
-                  </li>
-                );
-              })}
-            </ul>
-            {slots.length < MAX_VOICES && (
-              <div className="em-add">
-                <span className="em-add-label">声を追加</span>
-                <button type="button" className="record-button" disabled={!canAdd || !micOk} onClick={addByRecording} data-testid="button-add-voice-record"><Plus size={14} /><Mic size={14} /> 録音して追加</button>
+            {slots.length === 0 && <p className="field-hint">まだ声がありません。＋を押して録音できます。</p>}
+            <div className="em-circles">
+              {visibleSlots.map((slot, index) => (
+                <div key={slot.key} className="em-circle-wrap">
+                  <button type="button"
+                    className={`em-circle${slot.url ? ' is-filled' : ''}${selectedKey === slot.key ? ' is-selected' : ''}`}
+                    disabled={mediaLocked}
+                    onClick={() => {
+                      setSelectedKey(slot.key);
+                      if (slot.url) { setTrimKey(null); togglePlay(slot); }
+                      else openRecordPopup(slot.key);
+                    }}
+                    aria-label={slot.url ? `声${index + 1}を${playingKey === slot.key ? '止める' : '聞く'}` : `声${index + 1}を録音する`}
+                    data-testid={`button-circle-voice-${index}`}>
+                    {slot.url ? (playingKey === slot.key ? <Pause size={26} /> : <Play size={26} />) : <Mic size={26} />}
+                  </button>
+                  <span className="em-circle-label">{index + 1}</span>
+                </div>
+              ))}
+              {slots.length < MAX_VOICES && (
+                <div className="em-circle-wrap">
+                  <button type="button" className="em-circle is-add" disabled={!canAdd || !micOk} onClick={addByRecording} aria-label="声を録音して追加" data-testid="button-add-voice-record"><Plus size={30} /></button>
+                  <span className="em-circle-label">ついか</span>
+                </div>
+              )}
+            </div>
+            {selectedSlot && (
+              <div className="em-tools">
+                <button type="button" className="record-button" disabled={mediaLocked || !micOk} onClick={() => openRecordPopup(selectedSlot.key)} data-testid={`button-record-voice-${selectedIndex}`}><Mic size={14} /> {selectedSlot.url ? '録りなおす' : '録音'}</button>
+                {!voiceOnly && selectedSlot.url && <button type="button" className="record-button" disabled={mediaLocked} onClick={() => { stopPlayback(); setTrimKey(selectedSlot.key); }} data-testid={`button-trim-voice-${selectedIndex}`}>波形でカット</button>}
+                <button type="button" className="record-button danger" disabled={mediaLocked} onClick={() => setConfirmDeleteKey(selectedSlot.key)} aria-label={`声${selectedIndex + 1}を消す`} data-testid={`button-delete-voice-${selectedIndex}`}><Trash2 size={14} /> 消す</button>
               </div>
             )}
+            {!voiceOnly && selectedSlot && trimKey === selectedSlot.key && selectedSlot.url && !working && <VoiceTrimEditor source={selectedSlot.blob ?? selectedSlot.url} refreshSource={!selectedSlot.blob && selectedSlot.path ? () => refreshVoiceDownloadUrl(selectedSlot.path!) : undefined} disabled={busy} onClose={() => setTrimKey(null)} onPendingChange={setTrimPending} onBeforePreview={stopPlayback} onApply={(blob) => { stopPlayback(); applyAudio(selectedSlot.key, blob); }} />}
             {!micOk && <p className="notice" role="status" data-testid="status-edit-unsupported"><span>このブラウザではマイク録音をご利用いただけません。</span></p>}
             {(voiceError || rec.error) && <p className="form-error" role="alert" data-testid="status-voice-error">{voiceError || rec.error}</p>}
             <p className="field-hint">録音は最大60秒。冒頭の無音は自動でカットします。</p>
@@ -338,6 +362,57 @@ export default function EditCardDialog({ item, categories, mode = 'normal', onSa
           </div>
         </form>
       </div>
+      {recPopupKey && (
+        <div className="overlay" style={{ zIndex: 60 }} role="presentation">
+          <div className="em-rec-card" role="dialog" aria-modal="true" aria-label="声を録音する">
+            {confirmTakeKey ? (
+              <>
+                <p className="em-rec-title">これで いい？</p>
+                <p className="field-hint">いま録った声が流れます</p>
+                <div className="em-rec-actions">
+                  <div className="em-rec-action">
+                    <button type="button" className="em-big-yes" onClick={keepTake} aria-label="これでいい" data-testid="button-keep-take"><Check size={36} /></button>
+                    <span>これでいい</span>
+                  </div>
+                  <div className="em-rec-action">
+                    <button type="button" className="em-big-redo" onClick={redoTake} aria-label="もういちど録る" data-testid="button-redo-take"><RotateCcw size={28} /></button>
+                    <span>もういちど</span>
+                  </div>
+                </div>
+              </>
+            ) : processing && target === recPopupKey ? (
+              <p className="em-rec-title" role="status">音声を準備しています…</p>
+            ) : (
+              <>
+                {previewPhoto && <img className="em-guide-photo" src={previewPhoto} alt="このカードの写真" data-testid="img-guide-photo" />}
+                <RecordingGuide phase={rec.recording ? 'recording' : 'guide'} />
+                {rec.recording && (
+                  <div className="em-meter" data-testid="status-recording">
+                    <span className="em-meter-bar"><i style={{ transform: `scaleX(${Math.max(0.04, rec.level)})` }} /></span>
+                    <span aria-live="off">録音中 {fmt(rec.seconds)} / {fmt(MAX_RECORD_SECONDS)}</span>
+                  </div>
+                )}
+                <button type="button" className="em-big-stop" disabled={rec.starting} onClick={rec.stop} data-testid="button-stop-edit-recording">
+                  {rec.starting ? 'まってね…' : <><Square size={26} /> おわり</>}
+                </button>
+                <button type="button" className="em-rec-cancel" onClick={cancelRecording} data-testid="button-cancel-recording">やめる</button>
+              </>
+            )}
+          </div>
+        </div>
+      )}
+      {confirmDeleteSlot && (
+        <div className="overlay" style={{ zIndex: 61 }} role="presentation">
+          <div className="em-rec-card" role="alertdialog" aria-modal="true" aria-label="声を消す確認">
+            <p className="em-rec-title">この声を本当に消してもいいですか？</p>
+            <p className="field-hint">消した声はもとに戻せません</p>
+            <div className="em-confirm-actions">
+              <button type="button" className="cancel-button" onClick={() => setConfirmDeleteKey(null)} data-testid="button-cancel-voice-delete">いいえ</button>
+              <button type="button" className="em-danger-button" onClick={() => { const slot = confirmDeleteSlot; setConfirmDeleteKey(null); if (selectedKey === slot.key) setSelectedKey(null); removeSlot(slot); }} data-testid="button-confirm-voice-delete">はい、消す</button>
+            </div>
+          </div>
+        </div>
+      )}
       {photoSource && (
         <PhotoEditor
           source={photoSource}

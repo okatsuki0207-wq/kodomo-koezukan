@@ -73,7 +73,7 @@ test('the three modes allow child card creation but restrict edits on existing c
   assert.match(app, /mode={childAddMode \? 'add-voice-only' : 'normal'}/);
   assert.match(app, /if \(readOnlyMode \|\| \(childAddMode && Object\.keys\(changes\)\.some\(\(key\) => key !== 'voices'\)\)\) return;/);
   assert.match(editor, /(!voiceOnly \|\| slot\.fresh)/);
-  assert.match(editor, /!voiceOnly && slot\.url && !mine/);
+  assert.match(editor, /!voiceOnly && selectedSlot\.url/);
   assert.match(editor, /(!voiceOnly \|\| s\.fresh)/);
   assert.match(app, /role="alertdialog" aria-modal="true"/);
   assert.match(archive, /role="alertdialog" aria-modal="true"/);
