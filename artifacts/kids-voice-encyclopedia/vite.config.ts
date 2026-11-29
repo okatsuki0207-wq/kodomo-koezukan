@@ -1,3 +1,4 @@
+import fs from 'node:fs';
 import path from 'path';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
@@ -27,9 +28,33 @@ if (!basePath) {
   );
 }
 
+/** ビルド成果物に version.json を置く（アプリ側の自動更新チェック用）。 */
+function appVersionFile() {
+  let outDir = 'dist';
+  let root = process.cwd();
+  return {
+    name: 'app-version-file',
+    configResolved(config: { build: { outDir: string }; root: string }) {
+      outDir = config.build.outDir;
+      root = config.root;
+    },
+    closeBundle() {
+      try {
+        const source = fs.readFileSync(path.join(root, 'src/lib/version.ts'), 'utf8');
+        const match = source.match(/APP_VERSION\s*=\s*'([^']+)'/);
+        if (!match) return;
+        fs.writeFileSync(path.join(outDir, 'version.json'), `${JSON.stringify({ version: match[1] })}\n`);
+      } catch {
+        // バージョンファイルは自動更新の補助なので、失敗してもビルドは止めない。
+      }
+    },
+  };
+}
+
 export default defineConfig({
   base: basePath,
   plugins: [
+    appVersionFile(),
     react(),
     tailwindcss(),
     runtimeErrorOverlay(),

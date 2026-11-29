@@ -1576,9 +1576,9 @@ button:focus-visible {
 }
 .kana-chart.slide-next { animation:kana-slide-next .32s ease both; }
 .kana-chart.slide-prev { animation:kana-slide-prev .32s ease both; }
-.kana-popup { position:relative; text-align:center; cursor:pointer; width:min(88vw,400px); }
+.kana-popup { position:relative; text-align:center; cursor:pointer; width:min(88vw,400px); display:flex; flex-direction:column; align-items:center; }
 .kana-popup-kana { margin:2px 0 10px; font-size:128px; line-height:1.05; font-weight:700; color:#574b5d; }
 .kana-popup-kana.is-combo { font-size:84px; }
-.kana-popup-photo { max-width:min(58vw,240px); max-height:28vh; object-fit:contain; }
+.kana-popup-photo { display:block; margin-inline:auto; max-width:min(58vw,240px); max-height:28vh; object-fit:contain; }
 .kana-popup-name { margin:8px 0 0; font-size:19px; font-weight:700; color:#65513d; display:flex; align-items:center; justify-content:center; gap:8px; }
 .kana-popup-hint { margin:5px 0 0; font-size:12.5px; color:#8a7d8d; }

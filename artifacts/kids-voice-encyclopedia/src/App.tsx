@@ -46,6 +46,7 @@ import { COMPACT_GALLERY_MAX_HEIGHT, buildMonthlyPages, clampGalleryPage, galler
 import KanaMode from './components/KanaMode';
 import { playPageTurnSound, preloadPageTurnSound, unlockPageTurnSound } from './lib/pageTurnSound';
 import { playModeSwitchSound } from './lib/modeSwitchSound';
+import { startAppUpdateWatcher } from './lib/appUpdate';
 import { deleteKeepsake, editKeepsake, firebaseError, saveGallerySettings, saveKeepsake, setKeepsakeArchived, subscribeGallerySettings, subscribeKeepsakes, updateKeepsakeCategory, type Keepsake } from './lib/keepsakeStore';
 import { getVoices, MAX_VOICES, type VoiceAsset } from './lib/voiceAssets';
 import { autoTrimVoiceEdges } from './lib/audioTrim';
@@ -265,6 +266,10 @@ function App() {
       window.visualViewport?.removeEventListener('resize', updateViewportHeight);
     };
   }, []);
+  // 自動更新：新しい版が出ていても、画面を開いている最中や再生中は読み直さない。
+  const safeToReloadRef = useRef(true);
+  safeToReloadRef.current = !(detail || editOpen || settingsOpen || createOpen || archiveOpen || categoryOpen || memoOpen || kanaOpen || installGuideOpen || playingUrl);
+  useEffect(() => startAppUpdateWatcher(() => safeToReloadRef.current), []);
   const visibleItems = sortGalleryItems(activeKeepsakes(items), gallerySettings, selectedCategory);
   const archivedItems = archivedKeepsakes(items);
   const pageSize = galleryDensityPageSize(gallerySettings.density, viewportHeight);
