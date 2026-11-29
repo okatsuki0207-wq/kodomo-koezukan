@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Camera, Check, Mic, Pause, Pencil, Play, Plus, RotateCcw, Square, X } from 'lucide-react';
+import { Camera, Check, Mic, Pause, Pencil, Play, Plus, RotateCcw, Square, Trash2, X } from 'lucide-react';
 import type { Category } from '../lib/categories';
 import type { Keepsake } from '../lib/keepsakeStore';
 import { refreshVoiceDownloadUrl } from '../lib/keepsakeStore';
@@ -50,6 +50,7 @@ export default function EditCardDialog({ item, categories, mode = 'normal', onSa
   const [originalPhoto, setOriginalPhoto] = useState<Blob | null>(null);
   const [slots, setSlots] = useState<Slot[]>(() =>
     getVoices(base).map((v) => ({ key: v.id, id: v.id, url: v.url, path: v.path, blob: (v as typeof v & { blob?: Blob }).blob, fresh: false, replaced: false })));
+  const [removedIds, setRemovedIds] = useState<string[]>([]);
   const [target, setTarget] = useState<string | null>(null); // 録音/処理中のスロット
   const [processing, setProcessing] = useState(false);
   const [playingKey, setPlayingKey] = useState<string | null>(null);
@@ -190,6 +191,15 @@ export default function EditCardDialog({ item, categories, mode = 'normal', onSa
 
   const addByRecording = () => { const key = addSlot(); if (key) void record(key); };
 
+  // 声を1件だけ消す。保存ずみの声は保存時にデータからも消し、追加した
+  // だけの声はこの画面から取り除くだけでよい。
+  const removeSlot = (slot: Slot) => {
+    if (playingKey === slot.key) stopPlayback();
+    if (trimKey === slot.key) setTrimKey(null);
+    if (!slot.fresh) setRemovedIds((ids) => [...ids, slot.id]);
+    setSlots((list) => list.filter((s) => s.key !== slot.key));
+  };
+
   const cancelRecording = () => {
     const key = target;
     rec.cancel(); setProcessing(false); setTarget(null);
@@ -207,6 +217,7 @@ export default function EditCardDialog({ item, categories, mode = 'normal', onSa
     if (!voiceOnly && memo.trim() !== (base.memo ?? '').trim()) changes.memo = memo.trim();
     const voices: VoiceChange[] = slots.filter((s) => s.replaced && s.url && (!voiceOnly || s.fresh)).map((s) => ({ id: s.id, source: s.url }));
     if (voices.length) changes.voices = voices;
+    if (removedIds.length) changes.removedVoiceIds = removedIds;
     if (voices.length + (photo ? 1 : 0) > MAX_EDIT_FILES) {
       setError('1回の保存で変更できる写真・音声は合計5ファイルまでです。音声5件と写真を変える場合は、写真の変更を戻して音声を保存し、もう一度編集して写真を変更してください。');
       return;
@@ -301,6 +312,7 @@ export default function EditCardDialog({ item, categories, mode = 'normal', onSa
                         </>
                       )}
                       {!voiceOnly && slot.url && !mine && <button type="button" className="record-button" disabled={mediaLocked} onClick={() => { stopPlayback(); setTrimKey(slot.key); }} data-testid={`button-trim-voice-${index}`}>波形でカット</button>}
+                      {!mine && <button type="button" className="record-button danger" disabled={mediaLocked} onClick={() => removeSlot(slot)} aria-label={`声${index + 1}を消す`} data-testid={`button-delete-voice-${index}`}><Trash2 size={14} /> 消す</button>}
                       {isBusy && rec.starting && <button type="button" className="record-button" onClick={cancelRecording}>やめる</button>}
                     </div>
                     <p className="field-hint">※録音した声は、後から図鑑カード長押しで編集できます</p>

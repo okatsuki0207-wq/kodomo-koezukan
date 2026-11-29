@@ -6,6 +6,7 @@ export type VoiceAsset = { id: string; url: string; path?: string | null };
 export type VoiceChange = { id: string; source: string };
 export type KeepsakeEdit = {
   itemName?: string; categoryId?: string | null; memo?: string; photo?: string; voices?: VoiceChange[];
+  removedVoiceIds?: string[];
 };
 export function getVoices(item: Pick<Keepsake, 'voice' | 'voicePath' | 'voices'>): VoiceAsset[] {
   if (item.voices?.length) return item.voices;

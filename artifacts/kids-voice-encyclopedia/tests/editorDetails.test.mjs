@@ -198,7 +198,7 @@ test('recording begins during guide playback without an extra synthesized sound'
   const recorderStart = hook.indexOf('rec.start();');
   assert.ok(guideReady >= 0 && recorderStart > guideReady);
   assert.doesNotMatch(hook, /await guideReady/);
-  assert.match(hook, /getUserMedia\(CHILD_VOICE_MIC_CONSTRAINTS\)/);
+  assert.match(hook, /acquireMicStream\(navigator\.mediaDevices\)/);
   assert.match(hook, /echo cancellation suppresses acoustic guide bleed/);
   assert.doesNotMatch(hook, /playRecordingStartCue|createOscillator/);
 });
@@ -222,22 +222,32 @@ test('guide playback supports browsers where play() starts audio but returns no 
   await cue.finished;
 });
 
-test('microphone preflight requests audio permission and releases every temporary track', async () => {
+test('microphone preflight acquires one shared stream and keeps it for later recordings', async () => {
   const stopped = [];
+  let calls = 0;
   let constraints;
-  await primeMicrophonePermission({
+  const tracks = [
+    { readyState: 'live', stop: () => stopped.push('track-1'), addEventListener: () => {} },
+    { readyState: 'live', stop: () => stopped.push('track-2'), addEventListener: () => {} },
+  ];
+  const mediaDevices = {
     getUserMedia: async (value) => {
+      calls++;
       constraints = value;
-      return { getTracks: () => [{ stop: () => stopped.push('track-1') }, { stop: () => stopped.push('track-2') }] };
+      return { getTracks: () => tracks };
     },
-  });
+  };
+  await primeMicrophonePermission(mediaDevices);
   assert.deepEqual(constraints, {
     audio: {
       echoCancellation: { ideal: true },
       noiseSuppression: { ideal: true },
     },
   });
-  assert.deepEqual(stopped, ['track-1', 'track-2']);
+  // The stream stays alive so the actual recording does not ask again.
+  assert.deepEqual(stopped, []);
+  await primeMicrophonePermission(mediaDevices);
+  assert.equal(calls, 1);
 });
 test('guide cancellation and load failure reject instead of permitting recording', async () => {
   const audio = new GuideAudio();

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { recordingCue } from '../lib/recordingCue';
-import { CHILD_VOICE_MIC_CONSTRAINTS, primeMicrophonePermission } from '../lib/microphonePermission';
+import { acquireMicStream, primeMicrophonePermission } from '../lib/microphonePermission';
 
 export const MAX_RECORD_SECONDS = 60;
 const MIME_CANDIDATES = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/ogg;codecs=opus'];
@@ -23,7 +23,6 @@ export function useEditRecording(onResult: (blob: Blob) => void) {
   const [micStatus, setMicStatus] = useState<'idle' | 'preparing' | 'ready' | 'denied' | 'unsupported'>('idle');
   const session = useRef(0);
   const recorder = useRef<MediaRecorder | null>(null);
-  const stream = useRef<MediaStream | null>(null);
   const timer = useRef<number | null>(null);
   const raf = useRef<number | null>(null);
   const audioCtx = useRef<AudioContext | null>(null);
@@ -42,8 +41,9 @@ export function useEditRecording(onResult: (blob: Blob) => void) {
     raf.current = null;
     void audioCtx.current?.close().catch(() => undefined);
     audioCtx.current = null;
-    stream.current?.getTracks().forEach((track) => track.stop());
-    stream.current = null;
+    // The microphone stream is shared for the whole app session (see
+    // microphonePermission.ts) and is NOT stopped here: stopping it after
+    // every take would make iOS ask for permission again on the next take.
     setLevel(0);
   }, []);
 
@@ -136,9 +136,8 @@ export function useEditRecording(onResult: (blob: Blob) => void) {
         startingRef.current = false;
         setError(guideError instanceof Error ? guideError.message : 'ガイドボイスを再生できませんでした。');
       });
-      acquired = await navigator.mediaDevices.getUserMedia(CHILD_VOICE_MIC_CONSTRAINTS);
-      if (mine !== session.current) { acquired.getTracks().forEach((t) => t.stop()); return; }
-      stream.current = acquired;
+      acquired = await acquireMicStream(navigator.mediaDevices);
+      if (mine !== session.current) return;
       setMicStatus('ready');
       const resumeError = await ready;
       if (mine !== session.current) return;
@@ -195,7 +194,6 @@ export function useEditRecording(onResult: (blob: Blob) => void) {
         if (elapsed >= MAX_RECORD_SECONDS) stop();
       }, 1000);
     } catch (caught) {
-      acquired?.getTracks().forEach((t) => t.stop());
       if (mine !== session.current) return;
       recorder.current = null; release(); setRecording(false);
       setStarting(false);

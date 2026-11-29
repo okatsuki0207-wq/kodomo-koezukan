@@ -279,15 +279,19 @@ export async function save(item: Keepsake) {
   await request('cards', 'readwrite', (store) => store.put(stored));
   await publish();
 }
-export async function edit(base: Keepsake, changes: { itemName?: string; categoryId?: string | null; memo?: string; photo?: string; voices?: Array<{id:string;source:string}> }) {
+export async function edit(base: Keepsake, changes: { itemName?: string; categoryId?: string | null; memo?: string; photo?: string; voices?: Array<{id:string;source:string}>; removedVoiceIds?: string[] }) {
   const current = (await allStored()).find((item) => item.id === base.id);
   if (!current) throw new Error('このキロクが見つかりません。');
-  const voices = current.voices.slice();
+  let voices = current.voices.slice();
   for (const change of changes.voices ?? []) {
     const blob = await asBlob(change.source, 'audio');
     const index = voices.findIndex((voice) => voice.id === change.id);
     if (index < 0) voices.push({ id: change.id, blob });
     else voices[index] = { ...voices[index], blob };
+  }
+  if (changes.removedVoiceIds?.length) {
+    const removed = new Set(changes.removedVoiceIds);
+    voices = voices.filter((voice) => !removed.has(voice.id));
   }
   const next: StoredKeepsake = {
     ...current,
