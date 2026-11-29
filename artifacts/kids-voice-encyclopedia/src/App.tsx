@@ -45,6 +45,7 @@ import { DEFAULT_GALLERY_SETTINGS, galleryTimestampValue, normalizeGallerySettin
 import { COMPACT_GALLERY_MAX_HEIGHT, buildMonthlyPages, clampGalleryPage, galleryDensityPageSize, galleryPageCount, galleryPageItems, gallerySwipeDelta } from './lib/galleryPagination';
 import KanaMode from './components/KanaMode';
 import { playPageTurnSound, preloadPageTurnSound, unlockPageTurnSound } from './lib/pageTurnSound';
+import { playModeSwitchSound } from './lib/modeSwitchSound';
 import { deleteKeepsake, editKeepsake, firebaseError, saveGallerySettings, saveKeepsake, setKeepsakeArchived, subscribeGallerySettings, subscribeKeepsakes, updateKeepsakeCategory, type Keepsake } from './lib/keepsakeStore';
 import { getVoices, MAX_VOICES, type VoiceAsset } from './lib/voiceAssets';
 import { autoTrimVoiceEdges } from './lib/audioTrim';
@@ -80,10 +81,10 @@ function App() {
   const [kanaOpen, setKanaOpen] = useState(false);
   const [libraryFlipBack, setLibraryFlipBack] = useState(false);
   const flipTimer = useRef<number | null>(null);
-  const openKana = () => { playPageTurnSound(); setKanaOpen(true); };
+  const openKana = () => { playModeSwitchSound('in'); setKanaOpen(true); };
   const closeKana = () => {
     stopPlayback();
-    playPageTurnSound();
+    playModeSwitchSound('out');
     setKanaOpen(false);
     setLibraryFlipBack(true);
     if (flipTimer.current !== null) window.clearTimeout(flipTimer.current);
