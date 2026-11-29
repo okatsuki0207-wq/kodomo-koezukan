@@ -12,7 +12,6 @@ type StoredKeepsake = Omit<Keepsake, 'photo' | 'voice' | 'voices' | 'photoBlob' 
 };
 const DB_NAME = 'kids-voice-encyclopedia-local';
 const DB_VERSION = 3;
-const URLS = new Map<string, string>();
 const listeners = new Set<(items: Keepsake[]) => void>();
 let opening: Promise<IDBDatabase> | null = null;
 
@@ -101,41 +100,30 @@ async function requestOnce<T>(storeName: string, mode: IDBTransactionMode, run: 
   });
 }
 
-// Media URLs are generation-scoped per card. Rewriting a card bumps its
-// generation so present() hands out fresh URLs for the updated content.
-// URLs from older generations are deliberately NOT revoked during the
-// session: views and snapshots (detail dialog, kana popup, mounted <img>
-// elements) can keep referencing an older generation's URL indefinitely,
-// and revoking it — immediately or after a delay — strands that view on a
-// dead URL. On iOS Safari the photo then stays blank until the app is
-// reopened, even though the stored data is intact. Session memory grows
-// slightly with each edit and is released when the app is closed.
-const GENERATIONS = new Map<string, number>();
-
-function generationOf(id: string) {
-  return GENERATIONS.get(id) ?? 0;
-}
-function objectUrl(id: string, part: string, blob: Blob) {
-  const key = `${id}:${part}@${generationOf(id)}`;
-  const previous = URLS.get(key);
-  if (previous) return previous;
-  const created = URL.createObjectURL(blob);
-  URLS.set(key, created);
-  return created;
-}
-function advanceMediaGeneration(id: string) {
-  GENERATIONS.set(id, generationOf(id) + 1);
-}
+// Media URLs are minted FRESH on every present() call, from the exact Blob
+// objects the returned Keepsake itself keeps referencing (photoBlob /
+// voice.blob), and they are never cached, shared, or revoked.
+//
+// Why: the earlier designs shared one cached URL per card across every
+// view. On iOS Safari such a URL can silently stop loading after an edit
+// republishes the card — the photo <img> shows the broken-image icon until
+// the app is fully reopened, even though the stored data is intact and no
+// code revoked the URL (the URL's lifetime is entangled with the Blob
+// object it was created from, and republishing replaces those objects).
+// A fresh URL per presentation, created from the very Blob its own item
+// carries, removes that whole class of failure: each view's URL is owned
+// by the item it displays and stays valid while that item is on screen.
+// URLs accumulate during a session and are released when the app closes.
 function present(value: StoredKeepsake): Keepsake {
   const voices = value.voices.map((voice) => ({
     id: voice.id,
-    url: objectUrl(value.id, `voice:${voice.id}`, voice.blob),
+    url: URL.createObjectURL(voice.blob),
     blob: voice.blob,
     path: voice.path ?? null,
   }));
   return {
     ...value,
-    photo: objectUrl(value.id, 'photo', value.photoBlob),
+    photo: URL.createObjectURL(value.photoBlob),
     photoBlob: value.photoBlob,
     voice: voices[0]?.url ?? null,
     voiceBlob: voices[0]?.blob,
@@ -227,7 +215,6 @@ async function mergeImportedDataOnce(cards: Keepsake[], categories: Category[]):
 
 async function replaceImportedDataOnce(cards: Keepsake[], categories: Category[], settings: GallerySettings) {
   const database = await db();
-  const existingCards = await allStored();
   await new Promise<void>((resolve, reject) => {
     const tx = database.transaction(['cards', 'categories', 'settings', 'meta'], 'readwrite');
     const cardStore = tx.objectStore('cards');
@@ -251,7 +238,6 @@ async function replaceImportedDataOnce(cards: Keepsake[], categories: Category[]
     tx.oncomplete = () => resolve();
     tx.onerror = tx.onabort = () => reject(tx.error ?? new Error('初回データ移行に失敗しました。元のFirebaseデータは残っています。'));
   });
-  existingCards.forEach((card) => advanceMediaGeneration(card.id));
   await publish();
 }
 export async function subscribe(onChange: (items: Keepsake[]) => void, onError: (error: unknown) => void) {
@@ -273,7 +259,6 @@ export async function save(item: Keepsake) {
     voices: storedVoices,
   };
   await request('cards', 'readwrite', (store) => store.put(record));
-  advanceMediaGeneration(item.id);
   await publish();
 }
 export async function edit(base: Keepsake, changes: { itemName?: string; categoryId?: string | null; memo?: string; photo?: string; voices?: Array<{id:string;source:string}> }) {
@@ -295,13 +280,11 @@ export async function edit(base: Keepsake, changes: { itemName?: string; categor
     voices,
   };
   await request('cards', 'readwrite', (store) => store.put(next));
-  advanceMediaGeneration(base.id);
   await publish();
   return present(next);
 }
 export async function remove(item: Keepsake) {
   await request('cards', 'readwrite', (store) => store.delete(item.id));
-  advanceMediaGeneration(item.id);
   await publish();
 }
 export async function patchCard(id: string, patch: Partial<Keepsake>) {
