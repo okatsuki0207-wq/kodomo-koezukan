@@ -17,7 +17,9 @@ function getPageTurnAudio() {
   try {
     const audio = new Audio(pageTurnAudioUrl());
     audio.preload = 'auto';
-    audio.volume = 0.03;
+    // iOS Safari は audio.volume を無視するため、音量は音声ファイル自体に
+    // 焼き込んである（page-turn-paper.mp3 は元の20%の振幅）。ここは等倍にする。
+    audio.volume = 1.0;
     audio.addEventListener('error', () => {
       if (audio.error?.code === 4) pageTurnSoundUnavailable = true;
       if (pageTurnAudio === audio) {
