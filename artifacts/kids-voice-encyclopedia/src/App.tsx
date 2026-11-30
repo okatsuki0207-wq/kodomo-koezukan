@@ -544,12 +544,14 @@ function App() {
   // 詳細を開いたまま横スワイプで前後のカードへ移動する（図鑑の並び順どおり）。
   const detailTouchX = useRef<number | null>(null);
   const detailSwipeAt = useRef(0);
+  const [detailSlide, setDetailSlide] = useState<'next' | 'prev' | null>(null);
   const navigateDetail = (delta: -1 | 1) => {
     if (!detail || mutationLock.current) return;
     const index = visibleItems.findIndex((item) => item.id === detail.id);
     if (index < 0) return;
     const next = visibleItems[index + delta];
     if (!next) return;
+    setDetailSlide(delta === 1 ? 'next' : 'prev');
     stopPlayback();
     setError('');
     setRecordPromptId(null);
@@ -1139,6 +1141,7 @@ function App() {
           }}>
           <DetailDialogShell label={`${detail.itemName}のキロク`} returnSelector={`[data-testid="button-detail-${detail.id}"]`} onClose={closeDetail}>
             <button type="button" className="icon-button" disabled={busy} style={{ position: 'absolute', zIndex: 2, right: 25, top: 25 }} onClick={closeDetail} aria-label="閉じる" data-testid="button-close-detail"><X size={19} /></button>
+            <div key={detail.id} className={`detail-content${detailSlide ? ` slide-${detailSlide}` : ''}`} onAnimationEnd={() => setDetailSlide(null)}>
             {detail.photo ? getVoices(detail).length ? (
               <button
                 type="button"
@@ -1154,16 +1157,24 @@ function App() {
                 </span>
               </button>
             ) : <BlobImage className="detail-image" src={detail.photo} blob={detail.photoBlob} alt={`${detail.itemName}の写真`} /> : <div className="detail-image-placeholder"><ImageIcon size={54} /></div>}
+            {getVoices(detail).length > 0 && (
+              <div className="detail-voices">
+                {getVoices(detail).map((v, i) => { const on = playing && playingItemId === detail.id && playingUrl === v.url; return (
+                  <div key={v.id} className="detail-voice-wrap">
+                    <button type="button" className={`detail-voice-circle${on ? ' is-playing' : ''}`} aria-label={on ? '声をとめる' : `声${i + 1}をきく`} onClick={() => playDetailVoice(v.url)} data-testid={i === 0 ? 'button-play-detail-voice' : `button-play-detail-voice-${i}`}>{on ? <Pause size={26} /> : <Play size={26} />}</button>
+                    <span className="detail-voice-label">{i + 1}</span>
+                  </div>); })}
+              </div>
+            )}
             <div className="detail-meta">
               <div><h2 className="detail-name">{detail.itemName}</h2><p className="detail-date" data-testid="text-detail-created-at">キロクした日時：{formatStamp(detail.createdAt)}</p><p className="detail-date" data-testid="text-detail-category">カテゴリ: {categoryName(detail.categoryId) ?? (detail.categoryId ? '読み込み中のカテゴリ' : '未分類')}</p>{detail.memo?.trim() && <p className="detail-memo" data-testid="text-detail-memo"><Pencil size={14} aria-hidden="true" />{detail.memo}</p>}{childMode === 'normal' && <div className="detail-category"><CategorySelect id="detail-category" categories={categories} value={detail.categoryId ?? null} onChange={(id) => void changeDetailCategory(id)} disabled={busy || catBusy} testId="select-detail-category" /></div>}{getVoices(detail).length === 0 && <p className="detail-date">このキロクには、まだ声がありません</p>}</div>
               <div className={`detail-actions${childMode === 'normal' ? '' : ' detail-actions-child'}`}>
-                {getVoices(detail).map((v, i, all) => { const on = playing && playingItemId === detail.id && playingUrl === v.url; return (
-                  <button key={v.id} type="button" className="record-button primary" aria-label={on ? '声をとめる' : `声${i + 1}をきく`} onClick={() => playDetailVoice(v.url)} data-testid={i === 0 ? 'button-play-detail-voice' : `button-play-detail-voice-${i}`}>{on ? <Pause size={20} /> : <Play size={20} />}<span className="detail-action-label">{on ? 'とめる' : all.length > 1 ? `声${i + 1}をきく` : '声をきく'}</span></button>); })}
                  {childMode === 'normal' && <button type="button" className="record-button" disabled={busy} onClick={() => { stopPlayback(); setEditOpen(true); }} data-testid="button-edit-card"><Pencil size={15} /> へんしゅう</button>}
                 {childAddMode && <button type="button" className="record-button primary child-add-action" aria-label="声をついか" disabled={busy || getVoices(detail).length >= MAX_VOICES} onClick={() => openVoiceAddition(detail)} data-testid="button-child-add-voice"><Mic size={22} /><span className="detail-action-label">声をついか</span></button>}
                  {childMode === 'normal' && <button type="button" className="record-button archive-card-button" disabled={busy} onClick={() => setConfirmArchive((value) => !value)} data-testid="button-archive-card"><Archive size={15} /> アーカイブする</button>}
                  {childMode === 'normal' && <button type="button" className="plain-action" disabled={busy} onClick={() => setConfirmDelete((value) => !value)} aria-label="このキロクを削除" data-testid="button-delete-card"><Trash2 size={17} /></button>}
               </div>
+            </div>
             </div>
             {error && <p className="form-error" role="alert">{error}</p>}
           </DetailDialogShell>

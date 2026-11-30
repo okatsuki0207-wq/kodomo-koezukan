@@ -1582,3 +1582,20 @@ button:focus-visible {
 .kana-popup-photo { display:block; margin-inline:auto; max-width:min(58vw,240px); max-height:28vh; object-fit:contain; }
 .kana-popup-name { margin:8px 0 0; font-size:19px; font-weight:700; color:#65513d; display:flex; align-items:center; justify-content:center; gap:8px; }
 .kana-popup-hint { margin:5px 0 0; font-size:12.5px; color:#8a7d8d; }
+
+/* 詳細ページ：一画面固定＋スワイプのスライドモーション＋声は丸ボタン（v1.17） */
+.dialog-detail { display: flex; flex-direction: column; overflow: hidden; height: min(92dvh, 850px); }
+.detail-content { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; }
+.detail-content .detail-photo-button { flex: 1 1 auto; min-height: 0; }
+.detail-content .detail-image { flex: 1 1 auto; min-height: 0; height: 100%; max-height: none; }
+.detail-content .detail-image-placeholder { flex: 1 1 auto; min-height: 0; height: auto; }
+.detail-content .detail-meta { flex: 0 0 auto; }
+@keyframes detail-in-next { from { transform: translateX(56px); opacity: .3; } to { transform: translateX(0); opacity: 1; } }
+@keyframes detail-in-prev { from { transform: translateX(-56px); opacity: .3; } to { transform: translateX(0); opacity: 1; } }
+.detail-content.slide-next { animation: detail-in-next .28s ease; }
+.detail-content.slide-prev { animation: detail-in-prev .28s ease; }
+.detail-voices { display: flex; flex-wrap: wrap; gap: 12px; padding: 10px 7px 0; flex: 0 0 auto; }
+.detail-voice-wrap { display: flex; flex-direction: column; align-items: center; gap: 3px; }
+.detail-voice-circle { width: 60px; height: 60px; border-radius: 50%; border: 2px solid #d8c5df; background: var(--rainbow-soft); color: #65513d; display: grid; place-items: center; cursor: pointer; padding: 0; }
+.detail-voice-circle.is-playing { outline: 3px solid #e8a2c0; outline-offset: 2px; }
+.detail-voice-label { font-size: 11px; color: #8a7457; }
