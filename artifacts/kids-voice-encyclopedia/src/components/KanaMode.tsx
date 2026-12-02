@@ -6,6 +6,7 @@ import {
   ALL_DAKUTEN, ALL_KANA, ALL_YOON, DAKUTEN_ROWS, KANA_N, KANA_ROWS, NON_INITIAL_KANA, YOON_ROWS,
   displayKana, groupItemsByKana,
 } from '../lib/kanaChart';
+import { speakKana, stopKanaSpeech } from '../lib/kanaSpeech';
 
 type Props = {
   items: Keepsake[];
@@ -52,6 +53,9 @@ export default function KanaMode({ items, childMode, playing, playingItemId, onP
   const [popupItem, setPopupItem] = useState<Keepsake | null>(null);
   const cycles = useRef(new Map<string, { order: string[]; index: number }>());
   const touchX = useRef<number | null>(null);
+  // 文字の読み上げ→カードの声、の順番を守るための連番。
+  // 途中で別の文字が押されたり閉じられたりしたら、古い続きは再生しない。
+  const speechSeq = useRef(0);
 
   const grouped = useMemo(() => groupItemsByKana(items), [items]);
   const page = VISIBLE_PAGES[pageIndex];
@@ -85,14 +89,27 @@ export default function KanaMode({ items, childMode, playing, playingItemId, onP
     const item = advance(kana);
     setPopupKana(kana);
     setPopupItem(item);
-    if (item) onPlay(item);
+    // まず文字そのものの音をAI音声で発声し、終わってからカードの録音音声を流す。
+    // （例：「か」→「からす」）文字だけのポップアップでも文字の音は発声する。
+    const seq = ++speechSeq.current;
+    const speech = speakKana(displayKana(kana, script));
+    if (item) {
+      void speech.then(() => {
+        if (speechSeq.current === seq) onPlay(item);
+      });
+    }
   };
 
   const closePopup = () => {
+    speechSeq.current += 1;
+    stopKanaSpeech();
     setPopupKana(null);
     setPopupItem(null);
     onStop();
   };
+
+  // モードを閉じたら、読み上げが残らないように止める。
+  useEffect(() => () => stopKanaSpeech(), []);
 
   // カード表示中は、声が流れ終わってから約3秒で自動的に表へ戻る。
   // （声がないカードは、開いてから約3秒で戻る。文字だけのポップアップは対象外）
