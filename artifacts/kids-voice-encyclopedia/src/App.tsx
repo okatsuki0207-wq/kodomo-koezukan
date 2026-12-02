@@ -1230,7 +1230,8 @@ function App() {
           }}
         />
       )}
-      {playingUrl && <div className="playback-lock" aria-hidden="true" data-testid="playback-lock" />}
+      {/* あいうえおモード中はロックしない：読み上げ・再生中でも再タップで中止して表へ戻れるようにする。図鑑ページでは従来通り、声が終わるまでロックする。 */}
+      {playingUrl && !(view === 'library' && kanaOpen) && <div className="playback-lock" aria-hidden="true" data-testid="playback-lock" />}
       {settingsOpen && <SettingsDialog
         settings={gallerySettings}
         childMode={childMode}
