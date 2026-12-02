@@ -45,10 +45,15 @@ export function speakKana(kana: string): Promise<void> {
     try {
       const utterance = new SpeechSynthesisUtterance(kana);
       utterance.lang = 'ja-JP';
-      utterance.rate = 0.85;
-      const japaneseVoice = synth
+      // 内蔵ボイスは低く暗く聞こえるため、ピッチを上げて明るい印象にする。
+      utterance.rate = 0.95;
+      utterance.pitch = 1.5;
+      // 日本語ボイスの中では女性ボイス（iOS の Kyoko など）を優先する。
+      const japaneseVoices = synth
         .getVoices()
-        .find((voice) => voice.lang && voice.lang.toLowerCase().startsWith('ja'));
+        .filter((voice) => voice.lang && voice.lang.toLowerCase().startsWith('ja'));
+      const japaneseVoice =
+        japaneseVoices.find((voice) => /kyoko|female|woman/i.test(voice.name)) ?? japaneseVoices[0];
       if (japaneseVoice) utterance.voice = japaneseVoice;
       utterance.onend = finish;
       utterance.onerror = finish;
